@@ -8,6 +8,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from seam_waveform import write_waveform
+
 
 @dataclass(frozen=True)
 class Seam:
@@ -71,10 +73,16 @@ def write_preview(path: Path, pcm: bytes, sample_rate: int, start: int, end: int
 
 
 def export_files(
-    input_path: Path, out_dir: Path, pcm: bytes, sample_rate: int, start: int,
-    requested: Seam, proposed: Seam,
+    input_path: Path,
+    out_dir: Path,
+    pcm: bytes,
+    samples: Sequence[int],
+    sample_rate: int,
+    start: int,
+    requested: Seam,
+    proposed: Seam,
 ) -> None:
-    names = ("requested.wav", "proposed.wav")
+    names = ("requested.wav", "proposed.wav", "seam.svg")
     for name in names:
         destination = out_dir / name
         if destination.exists() and destination.samefile(input_path):
@@ -87,6 +95,7 @@ def export_files(
         staging = Path(temp_dir)
         write_preview(staging / "requested.wav", pcm, sample_rate, start, requested.end)
         write_preview(staging / "proposed.wav", pcm, sample_rate, start, proposed.end)
+        write_waveform(staging / "seam.svg", samples, sample_rate, start, requested, proposed)
         for name in names:
             (staging / name).replace(out_dir / name)
 
@@ -106,7 +115,9 @@ def main() -> None:
         ranked = rank_endpoints(samples, sample_rate, args.start_frame, args.end_frame)
         requested = next(seam for seam in ranked if seam.end == args.end_frame)
         proposed = ranked[0]
-        export_files(args.input, args.out_dir, pcm, sample_rate, args.start_frame, requested, proposed)
+        export_files(
+            args.input, args.out_dir, pcm, samples, sample_rate, args.start_frame, requested, proposed
+        )
     except (OSError, EOFError, ValueError, wave.Error) as exc:
         parser.exit(1, f"{parser.prog}: {str(exc) or 'Invalid WAV file.'}\n")
 
